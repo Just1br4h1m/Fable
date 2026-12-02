@@ -6,6 +6,10 @@ namespace Fable.Infrastructure.Contexts;
 
 public class FableContext: DbContext
 {
+    public DbSet<ConversationEntity> conversations { get; set; }
+    public DbSet<MemberEntity> members { get; set; }
+    public DbSet<MessageEntity> messages { get; set; }
+    public DbSet<RoomEntity> rooms { get; set; }
     public DbSet<UserEntity> users { get; set; }
     
     public FableContext(DbContextOptions<FableContext> options)

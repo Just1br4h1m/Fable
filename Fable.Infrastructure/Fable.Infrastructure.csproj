@@ -25,8 +25,16 @@
     </ItemGroup>
 
     <ItemGroup>
+      <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\Fable.Application\Fable.Application.csproj" />
       <ProjectReference Include="..\Fable.Domain\Fable.Domain.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <InternalsVisibleTo Include="Fable.Tests" />
     </ItemGroup>
 
     <ItemGroup>
