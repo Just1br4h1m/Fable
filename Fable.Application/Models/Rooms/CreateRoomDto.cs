@@ -1,6 +1,6 @@
 namespace Fable.Application.Models.Rooms;
 
-public abstract record CreateRoomDto(
+public record CreateRoomDto(
     Guid UserId,
     string Name,
     string? Password

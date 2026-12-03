@@ -7,7 +7,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.SignalR;
 using Moq;
 
-namespace Fable.Infrastructure.Tests.Hubs;
+namespace Fable.Tests;
 
 public sealed class ChatHubTests
 {
