@@ -6,11 +6,15 @@ namespace Fable.Infrastructure.Contexts;
 
 public class FableContext: DbContext
 {
+    public DbSet<BoardSectionEntity> boardSections { get; set; }
     public DbSet<ConversationEntity> conversations { get; set; }
     public DbSet<MemberEntity> members { get; set; }
     public DbSet<MessageEntity> messages { get; set; }
     public DbSet<RoomEntity> rooms { get; set; }
+    public DbSet<UniversityEntity>  universities { get; set; }
     public DbSet<UserEntity> users { get; set; }
+    public DbSet<UserBoardEntity> userBoards { get; set; }
+    public DbSet<UserInterestEntity> userInterests { get; set; }
     
     public FableContext(DbContextOptions<FableContext> options)
         : base(options)

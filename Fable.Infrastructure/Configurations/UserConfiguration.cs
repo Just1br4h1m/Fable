@@ -27,5 +27,11 @@ public sealed class UserConfiguration: IEntityTypeConfiguration<UserEntity>
         builder
             .HasIndex(u => u.UserName)
             .IsUnique();
+        
+        builder
+            .HasOne(u => u.Board)
+            .WithOne()
+            .HasForeignKey<UserBoardEntity>(u => u.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

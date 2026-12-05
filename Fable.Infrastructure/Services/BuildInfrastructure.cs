@@ -19,13 +19,19 @@ public static class BuildInfrastructure
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"))
                 .UseSnakeCaseNamingConvention());
 
+        services.AddScoped<IBoardSectionRepository, BoardSectionRepository>();
         services.AddScoped<ICacheRepository, CacheRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IMessageRepository, MessageRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserBoardRepository, UserBoardRepository>();
+        services.AddScoped<IUserInterestRepository, UserInterestRepository>();
+        services.AddScoped<IUniversityRepository, UniversityRepository>();
         
         services.AddScoped<IAuthenticationService, AuthenticationService>();
+        services.AddScoped<IApplicationManagementService, ApplicationManagementService>();
+        services.AddScoped<IBoardManagementService, BoardManagementService>();
         services.AddScoped<IConversationManagementService, ConversationManagementService>();
         services.AddScoped<IHashingService, HashingService>();
         services.AddScoped<IRoomManagementService, RoomManagementService>();

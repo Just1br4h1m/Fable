@@ -26,4 +26,6 @@ public class UserEntity
     
     public string? RefreshToken { get; set; }
     public DateTimeOffset? RefreshTokenExpiresAt { get; set; }
+
+    public UserBoardEntity Board { get; set; } = null!;
 }
