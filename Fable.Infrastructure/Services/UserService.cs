@@ -30,14 +30,17 @@ public sealed class UserService: IUserService
     
     public async Task<Guid> RegisterAsync(RegisterDto register, CancellationToken cancellationToken)
     {
-        PasswordDto password = _hashingService.CreateHashAndSalt(register.Password);
-        string emailHash = _hashingService.ComputeDeterministicHash(register.Email);
+        string normalizedEmail = register.Email.Trim().ToLowerInvariant();
+        
+        string emailHash = _hashingService.ComputeDeterministicHash(normalizedEmail);
+        string userNameHash = _hashingService.ComputeDeterministicHash(register.UserName);
         string telephoneHash = _hashingService.ComputeDeterministicHash(register.Telephone);
 
         UserEntity userEntity = new UserEntity
         {
             DisplayName = register.DisplayName,
             UserName = register.UserName,
+            UserNameHash = userNameHash,
             Gender = register.Gender,
             Telephone = register.Telephone,
             DateOfBirth = register.DateOfBirth,
@@ -46,13 +49,15 @@ public sealed class UserService: IUserService
             Email = register.Email,
             EmailHash = emailHash,
             TelephoneHash = telephoneHash,
-            PasswordHash = password.PasswordHash,
-            PasswordSalt = password.PasswordSalt,
             
             IsActive = true,
             Created = DateTime.UtcNow,
             Modified = DateTime.UtcNow
         };
+        
+        //Password Hashing
+        string passwordHash = _hashingService.HashPassword(userEntity, register.Password);
+        userEntity.PasswordHash = passwordHash;
         
         await _userRepository.CreateAsync(userEntity, cancellationToken);
         return userEntity.Id;
@@ -60,11 +65,13 @@ public sealed class UserService: IUserService
 
     public async Task<TokenDto> LoginAsync(LoginDto login, CancellationToken cancellationToken)
     {
-        UserEntity? userEntity = await _userRepository.GetByEmailAsync(login.Email, cancellationToken);
+        string normalizedEmail = login.Email.Trim().ToLowerInvariant();
+        
+        UserEntity? userEntity = await _userRepository.GetByEmailHashAsync(normalizedEmail, cancellationToken);
         if (userEntity == null)
             throw new ArgumentException($"User with email {login.Email} not found");
         
-        bool isValid = _hashingService.ValidatePassword(login.Password, userEntity.PasswordHash, userEntity.PasswordSalt);
+        bool isValid = _hashingService.ValidatePassword(userEntity, login.Password, userEntity.PasswordHash);
         if (!isValid)
             throw new ArgumentException($"Email or password is incorrect");
         
@@ -93,6 +100,8 @@ public sealed class UserService: IUserService
 
     public async Task<UserDto> UpdateAsync(Guid userId, UserUpdateDto user, CancellationToken cancellationToken)
     {
+        string normalizedEmail = user.Email.Trim().ToLowerInvariant();
+        
         UserEntity? userEntity = await _userRepository.GetAsync(userId, cancellationToken);
         if (userEntity == null)
             throw new ArgumentException($"User with id {userId} not found");
@@ -100,8 +109,13 @@ public sealed class UserService: IUserService
         string telephoneHash =
             _hashingService.ComputeDeterministicHash(user.Telephone ?? throw new ArgumentException());
         
+        string emailHash = 
+            _hashingService.ComputeDeterministicHash(normalizedEmail ?? throw new ArgumentException());
+        
         _mapper.Map(user, userEntity);
+        
         userEntity.TelephoneHash = telephoneHash;
+        userEntity.EmailHash = emailHash;
         userEntity.Modified = DateTime.UtcNow;
         
         await _userRepository.UpdateAsync(userEntity, cancellationToken);
@@ -109,9 +123,15 @@ public sealed class UserService: IUserService
         return _mapper.Map<UserDto>(userEntity);
     }
 
-    public async Task<TokenDto> RefreshTokenAsync(string refreshToken, CancellationToken cancellationToken)
+    public async Task<TokenDto> RefreshTokenAsync(Guid userId, string refreshToken, CancellationToken cancellationToken)
     {
-        TokenDto token = await _authenticationService.RefreshTokenAsync(refreshToken, cancellationToken);
+        TokenDto token = await _authenticationService.RefreshTokenAsync(userId, refreshToken, cancellationToken);
         return token;
     }
+
+    public async Task LogOutAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        await _authenticationService.RevokeAsync(refreshToken, cancellationToken);
+    }
+    
 }

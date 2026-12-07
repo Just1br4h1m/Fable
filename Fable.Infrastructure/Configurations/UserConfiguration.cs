@@ -25,7 +25,7 @@ public sealed class UserConfiguration: IEntityTypeConfiguration<UserEntity>
             .IsUnique();
         
         builder
-            .HasIndex(u => u.UserName)
+            .HasIndex(u => u.UserNameHash)
             .IsUnique();
         
         builder

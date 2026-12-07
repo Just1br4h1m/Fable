@@ -19,11 +19,13 @@ public class RoomManagementTests
 
     public RoomManagementTests()
     {
+        IEncryptionService _encryption = new Mock<IEncryptionService>().Object;
+        
         DbContextOptions<FableContext> options = new DbContextOptionsBuilder<FableContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
-        var context = new FableContext(options);
+        var context = new FableContext(options,  _encryption);
 
         _service = new RoomManagementService(
             context,

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Fable.WebAPI.Controllers;
 
+[Authorize(Roles = "SysAdmin")]
 [Authorize]
 [ApiController]
 [Route("api/admin")]

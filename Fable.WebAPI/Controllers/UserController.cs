@@ -1,25 +1,21 @@
 using System.Security.Claims;
 using Fable.Application.Abstractions.Services;
 using Fable.Application.Models.User;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Fable.WebAPI.Controllers;
 
 [ApiController]
 [Route("api/users")]
-public class UserController: ControllerBase
+public class UserController(
+    ILogger<UserController> logger,
+    IUserService userService)
+    : ControllerBase
 {
-    private readonly ILogger<UserController> _logger;
-    private readonly IUserService  _userService;
-    
-    public  UserController(
-        ILogger<UserController> logger, 
-        IUserService userService)
-    {
-        _logger = logger;
-        _userService = userService;
-    }
-    
+    private readonly ILogger<UserController> _logger = logger;
+
+    [Authorize]
     [HttpGet("me")]
     public async Task<ActionResult<UserDto>> GetUser(
         CancellationToken ct)
@@ -30,12 +26,13 @@ public class UserController: ControllerBase
         
         Guid userId = Guid.Parse(userIdString);
         
-        UserDto user = await _userService.GetAsync(userId, ct);
+        UserDto user = await userService.GetAsync(userId, ct);
         return Ok(user);
     }
 
+    [Authorize]
     [HttpPut("edit")]
-    public async Task<ActionResult<UserDto>> UpdateUser(
+    public async Task<IActionResult> UpdateUser(
         [FromBody] UserUpdateDto user,
         CancellationToken ct)
     {
@@ -45,16 +42,17 @@ public class UserController: ControllerBase
         
         Guid userId = Guid.Parse(userIdString);
         
-        UserDto updatedUser = await _userService.UpdateAsync(userId, user, ct);
-        return Ok(updatedUser);
+        await userService.UpdateAsync(userId, user, ct);
+        return NoContent();
     }
     
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{userId}/remove")]
     public async Task<ActionResult<bool>> DeleteUser(
         Guid userId,
         CancellationToken ct)
     {
-        bool isDeleted = await _userService.DeleteAsync(userId, ct);
+        bool isDeleted = await userService.DeleteAsync(userId, ct);
         return Ok(isDeleted);
     }
 }

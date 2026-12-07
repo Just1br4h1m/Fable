@@ -10,5 +10,6 @@ public interface IUserService
     Task<UserDto> GetAsync(Guid userId, CancellationToken cancellationToken);
     Task<bool> DeleteAsync(Guid userId, CancellationToken cancellationToken);
     Task<UserDto> UpdateAsync(Guid userId, UserUpdateDto user, CancellationToken cancellationToken);
-    Task<TokenDto> RefreshTokenAsync(string refreshToken, CancellationToken cancellationToken);
+    Task<TokenDto> RefreshTokenAsync(Guid userId, string refreshToken, CancellationToken cancellationToken);
+    Task LogOutAsync(string refreshToken, CancellationToken cancellationToken);
 }

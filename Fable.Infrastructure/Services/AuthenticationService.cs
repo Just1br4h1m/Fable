@@ -11,121 +11,158 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Fable.Infrastructure.Services;
 
-public class AuthenticationService: IAuthenticationService
+public class AuthenticationService(
+    IConfiguration configuration,
+    IRefreshTokenRepository tokenRepository,
+    IUserRepository userRepository,
+    IHashingService hashingService)
+    : IAuthenticationService
 {
-    private const int AUTH_TOKEN_EXPIRY_TIME = 15;
-    private const int REFRESH_TOKEN_EXPIRY_TIME = 7;
+    private readonly int _authTokenExpiryTime = configuration.GetValue<int>("Auth:AuthTokenExpiryTime(Mins)");
+    private readonly int _refreshTokenExpiryTime = configuration.GetValue<int>("Auth:RefreshTokenExpiryTime(Days)");
     
-    private readonly IConfiguration _configuration;
-    private readonly IUserRepository _userRepository;
+    public async Task<TokenDto> CreateTokenAsync(UserEntity userEntity, CancellationToken cancellationToken)
+    {
+        UserEntity? user = await userRepository.GetAsync(userEntity.Id, cancellationToken);
+        if (user == null)
+            throw new UnauthorizedAccessException($"User with id {userEntity.Id} not found");
+        
+        string accessToken = CreateAuthToken(user, _authTokenExpiryTime);
+        string refreshToken = CreateRefreshToken();
 
-    public AuthenticationService(
-        IConfiguration configuration, 
-        IUserRepository userRepository)
-    {
-        _configuration = configuration;
-        _userRepository = userRepository;
-    }
-    
-    public async Task<TokenDto> CreateTokenAsync(UserEntity? userEntity, CancellationToken cancellationToken)
-    {
+        string hashedRefreshToken = hashingService.ComputeDeterministicHash(refreshToken);
+
+        RefreshTokenEntity refreshTokenEntity = new RefreshTokenEntity()
+        {
+            Token = hashedRefreshToken,
+            UserId = user.Id,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(_refreshTokenExpiryTime)
+        };
+        
+        await tokenRepository.CreateAsync(refreshTokenEntity, cancellationToken);
+        
         return new TokenDto()
         {
-            AccessToken = CreateAuthToken(userEntity),
-            RefreshToken = await GenerateAndSaveRefreshToken(userEntity, cancellationToken),
+            AccessToken = accessToken,
+            RefreshToken = refreshToken
         };
     }
 
-    public async Task<TokenDto> RefreshTokenAsync(string refreshToken, CancellationToken cancellationToken)
+    public async Task<TokenDto> RefreshTokenAsync(Guid userId, string refreshToken, CancellationToken cancellationToken)
     {
-        UserEntity? userEntity =
-            await _userRepository.GetByRefreshTokenAsync(refreshToken, cancellationToken);
+        string incomingRefreshTokenHash = hashingService.ComputeDeterministicHash(refreshToken);
         
-        if (userEntity == null)
-            throw new ArgumentNullException(nameof(userEntity));
+        RefreshTokenEntity? existingTokenEntity = await tokenRepository.RetrieveByToken(incomingRefreshTokenHash, cancellationToken);
+        if (existingTokenEntity == null)
+            throw new UnauthorizedAccessException($"Refresh token not found");
         
-        bool isTokenValid =
-            await ValidateRefreshTokenAsync(userEntity.Id, refreshToken, cancellationToken);
-
-        if (!isTokenValid)
+        if (existingTokenEntity is { IsActive: false, RevokedAt: not null } || existingTokenEntity.ExpiresAt < DateTime.UtcNow)
         {
-            string newAccessToken = CreateAuthToken(userEntity);
-            string newRefreshToken = await GenerateAndSaveRefreshToken(userEntity, cancellationToken);
-
-            return new TokenDto
-            {
-                AccessToken = newAccessToken,
-                RefreshToken = newRefreshToken,
-            };
+            await RevokeAllActiveTokensAsync(userId, cancellationToken);
+            throw new UnauthorizedAccessException();
         }
         
-        return new TokenDto
+        UserEntity? user = await userRepository.GetAsync(userId, cancellationToken);
+        if (user == null)
+            throw new UnauthorizedAccessException($"User with id {userId} not found");
+        
+        string accessToken = CreateAuthToken(user, _authTokenExpiryTime);
+        string newRefreshToken = CreateRefreshToken();
+        
+        string newRefreshTokenHash = hashingService.ComputeDeterministicHash(newRefreshToken);
+        
+        existingTokenEntity.RevokedAt = DateTime.UtcNow;
+        existingTokenEntity.ReplacedByToken = newRefreshTokenHash;
+        
+        RefreshTokenEntity newRefreshTokenEntity = new RefreshTokenEntity()
         {
-            AccessToken = CreateAuthToken(userEntity),
-            RefreshToken = userEntity.RefreshToken ?? string.Empty
+            Token = newRefreshTokenHash,
+            UserId = user.Id,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(_refreshTokenExpiryTime)
+        };
+        
+        await tokenRepository.UpdateAsync(existingTokenEntity, cancellationToken);
+        await tokenRepository.CreateAsync(newRefreshTokenEntity, cancellationToken);
+
+        return new TokenDto()
+        {
+            AccessToken = accessToken,
+            RefreshToken = newRefreshToken
         };
     }
-    
-    private string GenerateRefreshToken()
+
+    public async Task RevokeAsync(string refreshToken, CancellationToken cancellationToken)
     {
-        var randomNumber = new byte[32];
+        string refreshTokenHash = hashingService.ComputeDeterministicHash(refreshToken);
+        
+        RefreshTokenEntity? tokenEntity = await tokenRepository.RetrieveByToken(refreshTokenHash, cancellationToken);
+        if (tokenEntity is null || !tokenEntity.IsActive)
+            throw new UnauthorizedAccessException("Token not found or already inactive");
+        
+        tokenEntity.RevokedAt = DateTime.UtcNow;
+        await tokenRepository.UpdateAsync(tokenEntity, cancellationToken);
+    }
+
+    public async Task<Guid> RetrieveUserId(string refreshToken, CancellationToken cancellationToken)
+    {
+        string refreshTokenHash = hashingService.ComputeDeterministicHash(refreshToken);
+        
+        RefreshTokenEntity? existingTokenEntity = await tokenRepository.RetrieveByToken(refreshTokenHash, cancellationToken);
+        if (existingTokenEntity == null)
+            throw new UnauthorizedAccessException($"Refresh token not found");
+        
+        return existingTokenEntity.UserId;
+    }
+
+    #region helper methods
+    
+    private string CreateRefreshToken()
+    {
+        var randomNumber = new byte[64];
         using var rng = RandomNumberGenerator.Create();
         rng.GetBytes(randomNumber);
         return Convert.ToBase64String(randomNumber);
     }
-
-    private async Task<string> GenerateAndSaveRefreshToken(UserEntity userEntity, CancellationToken cancellationToken)
-    {
-        string refreshToken = GenerateRefreshToken();
-        userEntity.RefreshToken = refreshToken;
-        userEntity.RefreshTokenExpiresAt = DateTime.UtcNow.AddDays(REFRESH_TOKEN_EXPIRY_TIME);
-        await _userRepository.UpdateAsync(userEntity, cancellationToken);
-        return refreshToken;
-    }
-
-    private string CreateAuthToken(UserEntity userEntity)
+    
+    private string CreateAuthToken(UserEntity userEntity, int expiresIn)
     {
         var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, userEntity.Id.ToString()),
-            new Claim(ClaimTypes.Role, userEntity.Role.ToString()),
-            new Claim(ClaimTypes.Email, userEntity.Email)
+            new Claim(ClaimTypes.Role, userEntity.Role.ToString())
         };
         
         var key = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(_configuration.GetValue<string>("AppSettings:Token")!));
+            Encoding.UTF8.GetBytes(configuration.GetValue<string>("AppSettings:Token")!));
 
         var creds = new SigningCredentials(
             key, SecurityAlgorithms.HmacSha256);
 
         var tokenDescriptor = new JwtSecurityToken(
-            issuer: _configuration.GetValue<string>("AppSettings:Issuer"),
-            audience: _configuration.GetValue<string>("AppSettings:Audience"),
+            issuer: configuration.GetValue<string>("AppSettings:Issuer"),
+            audience: configuration.GetValue<string>("AppSettings:Audience"),
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(AUTH_TOKEN_EXPIRY_TIME),
+            expires: DateTime.UtcNow.AddMinutes(expiresIn),
             signingCredentials: creds
         );
         
         return new JwtSecurityTokenHandler().WriteToken(tokenDescriptor);
     }
-
-    private async Task<bool> ValidateRefreshTokenAsync(
-        Guid userId,
-        string refreshToken,
-        CancellationToken cancellationToken)
+    
+    private async Task RevokeAllActiveTokensAsync(Guid userId, CancellationToken cancellationToken)
     {
-        UserEntity? userEntity = 
-            await _userRepository.GetAsync(userId, cancellationToken);
+        IEnumerable<RefreshTokenEntity> activeTokens =
+            await tokenRepository.RetrieveAllTokensForUser(userId, cancellationToken);
         
-        if (userEntity == null)
-            throw new ArgumentNullException(nameof(userEntity));
+        DateTime date = DateTime.UtcNow;
+
+        foreach (RefreshTokenEntity token in activeTokens)
+            token.RevokedAt = date;
         
-        if (userEntity.RefreshToken != refreshToken || 
-            userEntity.RefreshTokenExpiresAt <= DateTime.UtcNow)
-        {
-            return false;
-        }
-        
-        return true;
+        await tokenRepository.UpdateRangeAsync(activeTokens, cancellationToken);
     }
+    
+    #endregion
 }

@@ -1,73 +1,130 @@
-using Fable.Application.Models;
+using Fable.Domain.Entities;
 using Fable.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
+using Moq;
 
 namespace Fable.Tests;
 
-public class HashingServiceTests
+public sealed class HashingServiceTests
 {
-    private readonly HashingService _service;
-    private const string Password = "SecretPassword123!";
+    private const string DefaultKey = "super-secret-test-key-for-hmac-sha256-32bytes!";
 
-    public HashingServiceTests()
+    private static HashingService CreateService(string? key = DefaultKey)
     {
-        var inMemorySettings = new Dictionary<string, string?> {
-            {"AppSettings:Key", "this-is-the-secret-key"},
-        };
+        var configValues = new Dictionary<string, string?>();
+        if (key is not null)
+        {
+            configValues["AppSettings:Key"] = key;
+        }
 
         IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(inMemorySettings)
+            .AddInMemoryCollection(configValues)
             .Build();
-            
-        _service = new HashingService(configuration);
+
+        return new HashingService(configuration);
     }
 
     [Fact]
-    public void CreateHashAndSalt_ShouldCreateHashAndSalt()
+    public void Constructor_WhenAppSettingsKeyIsMissing_ThrowsInvalidOperationException()
     {
-        //Act 
-        PasswordDto result = _service.CreateHashAndSalt(Password);
-        
-        //Assert
-        Assert.NotNull(result.PasswordHash);
-        Assert.NotNull(result.PasswordSalt);
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([])
+            .Build();
+
+        Assert.Throws<InvalidOperationException>(() => new HashingService(configuration));
     }
 
     [Fact]
-    public void ValidatePassword_ShouldBeTrue()
+    public void HashPassword_ProducesNonEmptySaltedHash_DifferentEachCall()
     {
-        //Arrange
-        PasswordDto generated = _service.CreateHashAndSalt(Password);
-        
-        //Act
-        bool result = _service.ValidatePassword(Password, generated.PasswordHash, generated.PasswordSalt);
-        
-        //Assert
-        Assert.True(result);
+        HashingService service = CreateService();
+        UserEntity user = new() { Id = Guid.NewGuid(), DisplayName = "TestUser" };
+
+        string hash1 = service.HashPassword(user, "P@ssword123!");
+        string hash2 = service.HashPassword(user, "P@ssword123!");
+
+        Assert.False(string.IsNullOrWhiteSpace(hash1));
+        Assert.False(string.IsNullOrWhiteSpace(hash2));
+        Assert.NotEqual(hash1, hash2);
     }
 
     [Fact]
-    public void ValidatePassword_ShouldBeFalse()
+    public void ValidatePassword_WithMatchingPassword_ReturnsTrue()
     {
-        //Arrange
-        PasswordDto generated = _service.CreateHashAndSalt(Password);
-        
-        //Act
-        bool result = _service.ValidatePassword("Wrong Password", generated.PasswordHash, generated.PasswordSalt);
-        
-        //Assert
-        Assert.False(result);
+        HashingService service = CreateService();
+        UserEntity user = new() { Id = Guid.NewGuid(), DisplayName = "TestUser" };
+        const string password = "ThisIsAPassword!";
+
+        string hash = service.HashPassword(user, password);
+        bool isValid = service.ValidatePassword(user, password, hash);
+
+        Assert.True(isValid);
     }
 
     [Fact]
-    public void ComputeDeterministicHash_ShouldReturnValue()
+    public void ValidatePassword_WithWrongPassword_ReturnsFalse()
     {
-        //Act
-        string result = _service.ComputeDeterministicHash(Password);
-        
-        //Assert
-        Assert.NotNull(result);
+        HashingService service = CreateService();
+        UserEntity user = new() { Id = Guid.NewGuid(), DisplayName = "TestUser" };
+
+        string hash = service.HashPassword(user, "RightPassword123!");
+        bool isValid = service.ValidatePassword(user, "WrongPassword123!", hash);
+
+        Assert.False(isValid);
     }
-    
-    
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null!)]
+    public void ComputeDeterministicHash_WhenNullOrWhitespace_ReturnsEmptyString(string? input)
+    {
+        HashingService service = CreateService();
+
+        string result = service.ComputeDeterministicHash(input!);
+
+        Assert.Equal(string.Empty, result);
+    }
+
+    [Fact]
+    public void ComputeDeterministicHash_SameInputAndKey_ReturnsConsistentLowercaseHex()
+    {
+        HashingService service = CreateService();
+
+        string hash1 = service.ComputeDeterministicHash("user@example.com");
+        string hash2 = service.ComputeDeterministicHash("user@example.com");
+
+        Assert.Equal(hash1, hash2);
+        Assert.Equal(64, hash1.Length);
+        Assert.Equal(hash1.ToLowerInvariant(), hash1);
+    }
+
+    [Fact]
+    public void ComputeDeterministicHash_DifferentInputsOrKeys_ReturnDifferentHashes()
+    {
+        HashingService service = CreateService("key-one");
+        HashingService differentKeyService = CreateService("key-two");
+
+        string hashA = service.ComputeDeterministicHash("alice@example.com");
+        string hashB = service.ComputeDeterministicHash("bob@example.com");
+        string hashDifferentKey = differentKeyService.ComputeDeterministicHash("alice@example.com");
+
+        Assert.NotEqual(hashA, hashB);
+        Assert.NotEqual(hashA, hashDifferentKey);
+    }
+
+    [Fact]
+    public void Constructor_UsingMockConfiguration_WorksWithSectionSetup()
+    {
+        var sectionMock = new Mock<IConfigurationSection>();
+        sectionMock.Setup(s => s.Value).Returns(DefaultKey);
+
+        var configMock = new Mock<IConfiguration>();
+        configMock.Setup(c => c.GetSection("AppSettings:Key")).Returns(sectionMock.Object);
+
+        HashingService service = new(configMock.Object);
+        string hash = service.ComputeDeterministicHash("test@example.com");
+
+        Assert.Equal(64, hash.Length);
+    }
 }

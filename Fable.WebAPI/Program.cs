@@ -5,6 +5,7 @@ using Fable.Infrastructure.Profile;
 using Fable.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.CookiePolicy;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -25,6 +26,7 @@ builder.Services.AddAuthentication(options =>
     })
     .AddJwtBearer(options =>
     {
+        options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -41,11 +43,10 @@ builder.Services.AddAuthentication(options =>
         {
             OnMessageReceived = context =>
             {
-                string accessToken = context.Request.Query["access_token"].ToString();
-                if (!string.IsNullOrEmpty(accessToken) &&
-                    context.HttpContext.Request.Path.StartsWithSegments("/chat"))
+                if (string.IsNullOrEmpty(context.Token) && 
+                    context.Request.Cookies.TryGetValue("session_token", out var token))
                 {
-                    context.Token = accessToken;
+                    context.Token = token;
                 }
 
                 return Task.CompletedTask;
@@ -67,6 +68,7 @@ builder.Services.AddStackExchangeRedisCache(options =>
     options.Configuration = builder.Configuration.GetConnectionString("Redis");
     options.InstanceName = "RedisCacheApi_";
 });
+
 builder.Services.AddSignalR();
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer(); 
@@ -82,6 +84,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("ChatClient");
+app.UseCookiePolicy(new CookiePolicyOptions
+{
+    HttpOnly = HttpOnlyPolicy.Always,
+    Secure = CookieSecurePolicy.Always,
+    MinimumSameSitePolicy = SameSiteMode.Lax,
+});
 app.UseHttpsRedirection();
 app.UseAuthentication(); 
 app.UseAuthorization();

@@ -23,6 +23,7 @@ public static class BuildInfrastructure
         services.AddScoped<ICacheRepository, CacheRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IMessageRepository, MessageRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserBoardRepository, UserBoardRepository>();
@@ -33,6 +34,7 @@ public static class BuildInfrastructure
         services.AddScoped<IApplicationManagementService, ApplicationManagementService>();
         services.AddScoped<IBoardManagementService, BoardManagementService>();
         services.AddScoped<IConversationManagementService, ConversationManagementService>();
+        services.AddScoped<IEncryptionService, EncryptionService>();
         services.AddScoped<IHashingService, HashingService>();
         services.AddScoped<IRoomManagementService, RoomManagementService>();
         services.AddScoped<IUserService, UserService>();
