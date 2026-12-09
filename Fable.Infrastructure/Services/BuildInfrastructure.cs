@@ -22,6 +22,7 @@ public static class BuildInfrastructure
         services.AddScoped<IBoardSectionRepository, BoardSectionRepository>();
         services.AddScoped<ICacheRepository, CacheRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IMemberRepository, MemberRepository>();
         services.AddScoped<IMessageRepository, MessageRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();

@@ -17,12 +17,12 @@ public class AuthController(
     : ControllerBase
 {
     [HttpPost("register")]
-    public async Task<ActionResult<Guid>> Register(
+    public async Task<IActionResult> Register(
         [FromBody] RegisterDto request,
         CancellationToken cancellationToken)
     {
-        Guid userId = await userService.RegisterAsync(request, cancellationToken);
-        return userId;
+        await userService.RegisterAsync(request, cancellationToken);
+        return Ok();
     }
 
     [HttpPost("login")]

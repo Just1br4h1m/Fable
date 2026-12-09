@@ -1,5 +1,6 @@
 using Scalar.AspNetCore;
 using System.Text;
+using System.Threading.RateLimiting;
 using Fable.Infrastructure.Hub;
 using Fable.Infrastructure.Profile;
 using Fable.Infrastructure.Services;
@@ -13,6 +14,15 @@ using Microsoft.OpenApi;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAutoMapper(cfg => { }, typeof(MappingProfile).Assembly);
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = ctx =>
+    {
+        ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;
+        ctx.ProblemDetails.Extensions["timestamp"] = DateTime.UtcNow;
+        ctx.ProblemDetails.Instance = $"{ctx.HttpContext.Request.Method} {ctx.HttpContext.Request.Path}";
+    };
+});
 builder.Services.RegisterServices(builder.Configuration, "DefaultConnection");
 builder.Services.AddControllers();
 builder.Services.AddOpenApi(options =>
@@ -57,7 +67,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("ChatClient", builder =>
     {
-        builder.WithOrigins("http://localhost:5085")
+        builder.WithOrigins("http://localhost:3000")
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -68,11 +78,27 @@ builder.Services.AddStackExchangeRedisCache(options =>
     options.Configuration = builder.Configuration.GetConnectionString("Redis");
     options.InstanceName = "RedisCacheApi_";
 });
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.Identity?.Name ?? httpContext.Request.Headers.Host.ToString(),
+            factory: partition => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 10,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+});
 
 builder.Services.AddSignalR();
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer(); 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddExceptionHandler<NotFoundExceptionHandler>();
+builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>(); 
 
 var app = builder.Build();
 
@@ -91,6 +117,7 @@ app.UseCookiePolicy(new CookiePolicyOptions
     MinimumSameSitePolicy = SameSiteMode.Lax,
 });
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 app.UseAuthentication(); 
 app.UseAuthorization();
 app.MapHub<ChatHub>("/chat").RequireAuthorization();
