@@ -45,7 +45,7 @@ internal sealed class UserInterestRepository: IUserInterestRepository
     {
         return await _context.userInterests
             .AsNoTracking()
-            .Where(u => u.UserBoardId == boardId)
+            .Where(u => u.BoardId == boardId)
             .ToListAsync(cancellationToken);
     }
 
@@ -55,7 +55,7 @@ internal sealed class UserInterestRepository: IUserInterestRepository
         CancellationToken cancellationToken)
     {
         List<UserInterestEntity> existingInterests = await _context.userInterests
-            .Where(interest => interest.UserBoardId == boardId)
+            .Where(interest => interest.BoardId == boardId)
             .ToListAsync(cancellationToken);
 
         _context.userInterests.RemoveRange(existingInterests);

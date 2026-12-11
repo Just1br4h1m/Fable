@@ -18,5 +18,11 @@ public sealed class RoomConfiguration: IEntityTypeConfiguration<RoomEntity>
         builder
             .Property(r => r.Name)
             .HasMaxLength(200);
+        
+        builder
+            .HasMany(r => r.Members)
+            .WithOne()
+            .HasForeignKey(r => r.RoomId);
+        
     }
 }

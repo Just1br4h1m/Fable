@@ -1,0 +1,11 @@
+.dot-grid {
+    background-image: radial-gradient(circle, #ded3e6 0.85px, transparent 1px);
+    background-size: 19px 19px;
+}
+.notepaper {
+    background: repeating-linear-gradient(0deg, transparent 0 17px, #c7b4e7 17px 18px), #ebdfff;
+}
+.tape {
+    background: repeating-linear-gradient(45deg, transparent 0 5px, #fff3 5px 9px), #e3ccfbeb;
+    clip-path: polygon(2% 0, 100% 0, 97% 24%, 100% 48%, 97% 70%, 100% 99%, 0 100%, 3% 75%, 0 51%, 3% 24%);
+}

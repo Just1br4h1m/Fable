@@ -52,14 +52,18 @@ async function applySetCookieHeaders(headers: Headers) {
     }
 }
 
-export async function signup(formData: FormData) {
-    const email = formData.get('email');
-    const password = formData.get('password');
-    const displayName = formData.get('displayName');
-    const userName = formData.get('username');
-    const telephone = formData.get('telephone');
-    const dateOfBirth = formData.get('dateOfBirth');
+export async function signup(prevState: any, formData: FormData) {
+    const email = String(formData.get('email') ?? '').trim();
+    const password = String(formData.get('password') ?? '');
+    const displayName = String(formData.get('displayName') ?? '').trim();
+    const userName = String(formData.get('userName') ?? '').trim();
+    const telephone = String(formData.get('telephone') ?? '').trim();
+    const rawDob = String(formData.get('dateOfBirth') ?? '').trim();
     const rawGender = formData.get('gender');
+
+    if (!email || !password || !userName) {
+        return { error: 'Email, username, and password are required.' };
+    }
 
     const parsedGender =
         rawGender !== null && rawGender !== '' && !Number.isNaN(Number(rawGender))
@@ -67,47 +71,72 @@ export async function signup(formData: FormData) {
             : 0;
 
     const payload = {
-        displayName: displayName,
-        username: userName,
+        displayName: userName,
+        userName,
         gender: parsedGender,
-        dateOfBirth: dateOfBirth,
-        telephone: telephone,
-        email: email,
-        password: password,
+        dateOfBirth: rawDob || null,
+        telephone: telephone || null,
+        email,
+        password,
     };
+    
+    let succeeded = false;
+    
+    try {
+        const res = await fetch(`${DOTNET_API_URL}/auth/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            cache: 'no-store',
+        });
 
-    const res = await fetch(`${DOTNET_API_URL}/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        cache: 'no-store',
-    });
+        if (!res.ok) {
+            return { error: 'Registration failed.' };
+        }
 
-    if (!res.ok) {
-        return { error: 'Registration failed.' };
+        succeeded = true;
+    } catch (error) {
+        console.log(error);
+        return { error: 'Unable to reach the server. Please try again.' };
     }
 
-    redirect('/login');
+    if (succeeded) {
+        redirect('/login');
+    }
 }
 
-export async function login(formData: FormData) {
+export async function login(prevState: any, formData: FormData) {
     const email = formData.get('email');
     const password = formData.get('password');
 
-    const res = await fetch(`${DOTNET_API_URL}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-        cache: 'no-store',
-    });
-
-    if (!res.ok) {
-        return { error: 'Invalid email or password' };
+    if (!email || !password ) {
+        return { error: 'Email and password are required.' };
     }
 
-    await applySetCookieHeaders(res.headers);
+    let succeeded = false;
+    
+    try {
+        const res = await fetch(`${DOTNET_API_URL}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+            cache: 'no-store',
+        });
 
-    redirect('/home');
+        if (!res.ok) {
+            return { error: 'Invalid email or password' };
+        }
+
+        await applySetCookieHeaders(res.headers);
+        
+        succeeded = true;
+    } catch (error) {
+        console.log(error);
+    }
+    
+    if (succeeded) {
+        redirect('/home');
+    }
 }
 
 export async function logout() {

@@ -24,8 +24,5 @@ public class UserEntity
     public DateTimeOffset LastActive { get; set; } = DateTime.UtcNow;
     public DateTimeOffset Modified { get; set; } = DateTime.UtcNow;
     
-    public string? RefreshToken { get; set; }
-    public DateTimeOffset? RefreshTokenExpiresAt { get; set; }
-
     public UserBoardEntity Board { get; set; } = null!;
 }

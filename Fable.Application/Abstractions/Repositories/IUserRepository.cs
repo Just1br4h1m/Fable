@@ -9,6 +9,5 @@ public interface IUserRepository
     Task<bool> ExistsAsync(Guid userId, CancellationToken cancellationToken);
     Task<UserEntity?> GetAsync(Guid userId, CancellationToken cancellationToken);
     Task<UserEntity?> GetByEmailHashAsync(string email, CancellationToken cancellationToken);
-    Task<UserEntity?> GetByRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken);
     Task UpdateAsync(UserEntity userEntity, CancellationToken cancellationToken);
 }

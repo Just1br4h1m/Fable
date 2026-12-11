@@ -10,7 +10,7 @@ public class UserBoardEntity
     public UserMood Mood { get; set; } = UserMood.Other;
     
     public Guid? UniversityId { get; set; }
-    public UniversityEntity? University { get; set; }
+    public UniversityEntity? University { get; set; } 
     
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; } = DateTime.UtcNow;

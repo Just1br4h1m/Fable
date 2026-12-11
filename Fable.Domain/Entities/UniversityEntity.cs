@@ -8,6 +8,6 @@ public class UniversityEntity
     public string Country { get; set; } = string.Empty;
     public string City { get; set; } = string.Empty;
     public string CountryAbbreviation { get; set; } = string.Empty;
-    
-    public IEnumerable<UserBoardEntity> Boards { get; set; } = new List<UserBoardEntity>();
+
+    public IEnumerable<UserBoardEntity> Boards { get; set; } = null!;
 }

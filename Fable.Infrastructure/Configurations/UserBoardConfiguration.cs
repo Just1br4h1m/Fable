@@ -19,17 +19,5 @@ public sealed class UserBoardConfiguration: IEntityTypeConfiguration<UserBoardEn
         builder
             .Property(b => b.Mood)
             .HasConversion<string>();
-        
-        builder
-            .HasMany(b => b.Interests)
-            .WithOne()
-            .HasForeignKey(b => b.UserBoardId)
-            .OnDelete(DeleteBehavior.Cascade);
-        
-        builder
-            .HasOne(b => b.University)
-            .WithMany()
-            .HasForeignKey(b => b.UniversityId)
-            .OnDelete(DeleteBehavior.SetNull);
     }
 }

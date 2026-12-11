@@ -99,7 +99,7 @@ public sealed class BoardManagementService(
 
                 return new UserInterestEntity
                 {
-                    UserBoardId = boardEntity.Id,
+                    BoardId = boardEntity.Id,
                     Category = interest.Category,
                     Text = interest.Text
                 };

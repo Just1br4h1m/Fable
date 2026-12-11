@@ -15,5 +15,11 @@ public sealed class UserInterestConfiguration: IEntityTypeConfiguration<UserInte
         builder
             .Property(u => u.Category)
             .HasConversion<string>();
+        
+        builder
+            .HasOne(u => u.Board)
+            .WithMany(u => u.Interests)
+            .HasForeignKey(u => u.BoardId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

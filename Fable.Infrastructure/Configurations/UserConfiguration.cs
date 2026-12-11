@@ -30,8 +30,8 @@ public sealed class UserConfiguration: IEntityTypeConfiguration<UserEntity>
         
         builder
             .HasOne(u => u.Board)
-            .WithOne()
-            .HasForeignKey<UserBoardEntity>(u => u.UserId)
+            .WithOne(b => b.User)
+            .HasForeignKey<UserBoardEntity>(b => b.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

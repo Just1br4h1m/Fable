@@ -47,14 +47,7 @@ internal sealed class UserRepository(
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.EmailHash == emailHash, cancellationToken);
     }
-
-    public Task<UserEntity?> GetByRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken)
-    {
-        return context.users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.RefreshToken == refreshToken, cancellationToken);
-    }
-
+    
     public Task UpdateAsync(UserEntity userEntity, CancellationToken cancellationToken)
     {
         EntityEntry entry = context.users.Attach(userEntity);
